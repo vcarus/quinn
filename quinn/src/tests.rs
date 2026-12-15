@@ -56,7 +56,8 @@ fn handshake_timeout() {
     let mut roots = RootCertStore::empty();
     roots.add(cert.cert.into()).unwrap();
 
-    let mut client_config = ClientConfig::with_root_certificates(Arc::new(roots)).unwrap();
+    let mut client_config =
+        ClientConfig::with_root_certificates(Arc::new(roots), default_provider().into()).unwrap();
     const IDLE_TIMEOUT: Duration = Duration::from_millis(500);
     let mut transport_config = TransportConfig::default();
     transport_config
@@ -94,8 +95,9 @@ async fn close_endpoint() {
     roots.add(cert.cert.into()).unwrap();
 
     let endpoint = Endpoint::client(SocketAddr::new(IpAddr::V4(Ipv4Addr::LOCALHOST), 0)).unwrap();
-    endpoint
-        .set_default_client_config(ClientConfig::with_root_certificates(Arc::new(roots)).unwrap());
+    endpoint.set_default_client_config(
+        ClientConfig::with_root_certificates(Arc::new(roots), default_provider().into()).unwrap(),
+    );
 
     let conn = endpoint
         .connect(
@@ -296,8 +298,12 @@ impl EndpointFactory {
     fn endpoint_with_config(&self, transport_config: TransportConfig) -> Endpoint {
         let key = PrivateKeyDer::Pkcs8(self.cert.signing_key.serialize_der().into());
         let transport_config = Arc::new(transport_config);
-        let mut server_config =
-            crate::ServerConfig::with_single_cert(vec![self.cert.cert.der().clone()], key).unwrap();
+        let mut server_config = crate::ServerConfig::with_single_cert(
+            vec![self.cert.cert.der().clone()],
+            key,
+            default_provider().into(),
+        )
+        .unwrap();
         server_config.transport_config(transport_config.clone());
 
         let mut roots = RootCertStore::empty();
@@ -309,7 +315,9 @@ impl EndpointFactory {
             Arc::new(TokioRuntime),
         )
         .unwrap();
-        let mut client_config = ClientConfig::with_root_certificates(Arc::new(roots)).unwrap();
+        let mut client_config =
+            ClientConfig::with_root_certificates(Arc::new(roots), default_provider().into())
+                .unwrap();
         client_config.transport_config(transport_config);
         endpoint.set_default_client_config(client_config);
 
@@ -859,6 +867,7 @@ async fn specific_v6_addr() {
         crate::ServerConfig::with_single_cert(
             vec![cert.cert.der().clone()],
             PrivateKeyDer::Pkcs8(cert.signing_key.serialize_der().into()),
+            default_provider().into(),
         )
         .unwrap(),
         addr,
@@ -868,8 +877,9 @@ async fn specific_v6_addr() {
     let mut roots = RootCertStore::empty();
     roots.add(cert.cert.der().clone()).unwrap();
     let client = Endpoint::client(addr).unwrap();
-    client
-        .set_default_client_config(ClientConfig::with_root_certificates(Arc::new(roots)).unwrap());
+    client.set_default_client_config(
+        ClientConfig::with_root_certificates(Arc::new(roots), default_provider().into()).unwrap(),
+    );
 
     join!(
         async { server.accept().await.unwrap().await.unwrap() },
@@ -948,8 +958,12 @@ fn run_echo(args: EchoArgs) {
         let cert = rcgen::generate_simple_self_signed(vec!["localhost".into()]).unwrap();
         let key = PrivatePkcs8KeyDer::from(cert.signing_key.serialize_der());
         let cert = CertificateDer::from(cert.cert);
-        let mut server_config =
-            crate::ServerConfig::with_single_cert(vec![cert.clone()], key.into()).unwrap();
+        let mut server_config = crate::ServerConfig::with_single_cert(
+            vec![cert.clone()],
+            key.into(),
+            default_provider().into(),
+        )
+        .unwrap();
 
         server_config.transport = transport_config.clone();
         let server_sock = UdpSocket::bind(args.server_addr).unwrap();
@@ -1170,7 +1184,8 @@ async fn rebind_recv() {
     roots.add(cert.clone()).unwrap();
 
     let client = Endpoint::client(SocketAddr::new(IpAddr::V4(Ipv4Addr::LOCALHOST), 0)).unwrap();
-    let mut client_config = ClientConfig::with_root_certificates(Arc::new(roots)).unwrap();
+    let mut client_config =
+        ClientConfig::with_root_certificates(Arc::new(roots), default_provider().into()).unwrap();
     client_config.transport_config(Arc::new({
         let mut cfg = TransportConfig::default();
         cfg.max_concurrent_uni_streams(1u32.into());
@@ -1178,8 +1193,12 @@ async fn rebind_recv() {
     }));
     client.set_default_client_config(client_config);
 
-    let server_config =
-        crate::ServerConfig::with_single_cert(vec![cert.clone()], key.into()).unwrap();
+    let server_config = crate::ServerConfig::with_single_cert(
+        vec![cert.clone()],
+        key.into(),
+        default_provider().into(),
+    )
+    .unwrap();
     let server = {
         let _guard = tracing::error_span!("server").entered();
         Endpoint::server(
@@ -1892,7 +1911,8 @@ async fn connection_handles_drop_after_driver_panic() {
         let mut roots = RootCertStore::empty();
         roots.add(factory.cert.cert.der().clone()).unwrap();
         client.set_default_client_config(
-            ClientConfig::with_root_certificates(Arc::new(roots)).unwrap(),
+            ClientConfig::with_root_certificates(Arc::new(roots), default_provider().into())
+                .unwrap(),
         );
 
         let (connection, peer) = join!(
