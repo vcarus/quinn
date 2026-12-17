@@ -1488,7 +1488,12 @@ pub(crate) fn test_provider() -> CryptoProvider {
     use rustls::crypto::aws_lc_rs::default_provider;
     #[cfg(all(target_family = "wasm", target_os = "unknown"))]
     use rustls::crypto::ring::default_provider;
-    default_provider()
+    // Many tests count packets, and a ClientHello with a post-quantum key share takes two
+    let mut provider = default_provider();
+    provider
+        .kx_groups
+        .retain(|group| group.name() != rustls::NamedGroup::X25519MLKEM768);
+    provider
 }
 
 #[test]

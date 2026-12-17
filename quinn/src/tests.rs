@@ -530,7 +530,12 @@ fn blocking_server_pair(
     let mut roots = RootCertStore::empty();
     roots.add(factory.cert.cert.der().clone()).unwrap();
     let client = Endpoint::client(SocketAddr::new(IpAddr::V4(Ipv4Addr::LOCALHOST), 0)).unwrap();
-    let mut client_crypto = rustls::ClientConfig::builder_with_provider(default_provider().into())
+    // A ClientHello that fits in one packet lets the handshake fail inside `accept()`
+    let mut client_provider = default_provider();
+    client_provider
+        .kx_groups
+        .retain(|group| group.name() != rustls::NamedGroup::X25519MLKEM768);
+    let mut client_crypto = rustls::ClientConfig::builder_with_provider(Arc::new(client_provider))
         .with_protocol_versions(&[&rustls::version::TLS13])
         .unwrap()
         .with_root_certificates(roots)
