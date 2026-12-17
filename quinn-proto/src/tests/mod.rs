@@ -15,7 +15,7 @@ use rand::Rng;
 #[cfg(all(feature = "ring", not(feature = "aws-lc-rs")))]
 use ring::hmac;
 use rustls::{
-    AlertDescription, RootCertStore,
+    AlertDescription, NamedGroup, RootCertStore,
     crypto::CryptoProvider,
     pki_types::{CertificateDer, PrivateKeyDer, PrivatePkcs8KeyDer},
     server::WebPkiClientVerifier,
@@ -1423,7 +1423,7 @@ fn alpn_after_hello_retry() {
     let mut provider = test_provider();
     provider
         .kx_groups
-        .retain(|group| group.name() == rustls::NamedGroup::secp256r1);
+        .retain(|group| group.name() == NamedGroup::secp256r1);
     let key = PrivatePkcs8KeyDer::from(CERTIFIED_KEY.signing_key.serialize_der());
     let cert = CERTIFIED_KEY.cert.der().clone();
     let mut crypto = rustls::ServerConfig::builder_with_provider(Arc::new(provider))
@@ -1488,7 +1488,13 @@ pub(crate) fn test_provider() -> CryptoProvider {
     use rustls::crypto::aws_lc_rs::default_provider;
     #[cfg(all(target_family = "wasm", target_os = "unknown"))]
     use rustls::crypto::ring::default_provider;
-    default_provider()
+    // Many tests count packets, and a ClientHello with a post-quantum key share takes two.
+    // The key share is X25519's; secp256r1 is the group `alpn_after_hello_retry` retries with
+    let mut provider = default_provider();
+    provider
+        .kx_groups
+        .retain(|group| matches!(group.name(), NamedGroup::X25519 | NamedGroup::secp256r1));
+    provider
 }
 
 #[test]
